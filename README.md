@@ -42,17 +42,19 @@ chooses to expose, which is the same principle as putting an API facade in front
 
 | Stage | What it adds | Status |
 |---|---|---|
-| 1 | MCP server exposing a Siebel-style CRM (accounts, contacts, service requests) | This PR |
-| 2 | LangGraph agent that discovers and calls the MCP tools | Next |
-| 3 | Human approval before writes, structured logging, API-key auth | Later |
+| 1 | MCP server exposing a Siebel-style CRM (accounts, contacts, service requests) | Done |
+| 2 | LangGraph agent that discovers and calls the MCP tools | This PR |
+| 3 | Human approval before writes, structured logging, API-key auth | Next |
 
-## Files (Stage 1)
+## Files
 
 | File | What it does |
 |---|---|
 | `crm_data.py` | Fake CRM in SQLite with Siebel conventions (ROW_IDs like `1-7XK2P`, SR numbers, picklists). The only place SQL lives. |
 | `mcp_server.py` | Turns the CRM functions into MCP tools and serves them at `http://127.0.0.1:8000/mcp`. |
 | `try_server.py` | Calls the tools directly, with no AI, to prove the integration layer works. |
+| `agent.py` | The LangGraph agent: discovers the MCP tools and lets the LLM decide which to call. |
+| `.env.example` | Template for your settings (API key, model, server URL). Copy it to `.env`. |
 
 ## Run it locally
 
@@ -89,6 +91,39 @@ not in the picklist. That error is the server's validation working.
 
 The first run creates `crm.db`. Delete it any time to reset the data.
 
+### Stage 2: talk to the agent
+
+1. Get a free Gemini API key at <https://aistudio.google.com/apikey> (sign in with a Google account).
+2. Copy `.env.example` to a new file called `.env` and paste your key after `GOOGLE_API_KEY=`.
+   (`copy .env.example .env` on Windows, `cp .env.example .env` on Mac.) `.env` is in `.gitignore`,
+   so your key is never committed.
+3. Run `pip install -r requirements.txt` again to pick up the new packages.
+4. With the server still running in the first terminal, run this in the second:
+
+```bash
+python agent.py
+```
+
+Things to try, one at a time, in the same chat:
+
+- `What open service requests does Bluebell Telecom have?`
+- `Who is the primary contact there?` (it remembers which account you meant)
+- `Raise a high severity billing SR for Harbour Insurance about a refund request` (it will look up
+  the account, contact and picklists first)
+
+Each line starting `[agent wants to call]` is the LLM choosing a tool; `[tool result]` is the MCP
+server answering. That trace is what you talk through in an interview.
+
+Note: in this stage the agent can create and update SRs **without asking**. Stage 3 adds the
+human-approval step that stops it.
+
+If you see a "model not found" error, Google has renamed its models: pick a current Flash model in
+AI Studio and change the `MODEL=` line in `.env`. If you see a 429 error, you have hit the free
+tier's per-minute limit: wait a minute.
+
+**Switching to Claude later:** `pip install langchain-anthropic`, add `ANTHROPIC_API_KEY=...` to
+`.env`, and set `MODEL=anthropic:claude-sonnet-5-5`. No code changes.
+
 ### Optional: look at it in the MCP Inspector
 
 If you have Node.js installed, `npx @modelcontextprotocol/inspector` opens a web page where you can
@@ -107,5 +142,23 @@ hand.
   that invents "Resolved" is refused. Never rely on the LLM to enforce business rules.
 - **Read and write tools are separated and labelled.** That sets up the human-approval rule in
   Stage 3: reads run freely, writes need a person to approve.
+- **An explicit LangGraph graph, not a prebuilt agent.** The agent is two nodes (LLM and tools) and
+  a loop, written out in about 20 lines. You can point at exactly where a control goes, which is
+  how the approval step slots in for Stage 3.
+
+```mermaid
+flowchart LR
+    S([START]) --> A[agent node<br/>LLM decides]
+    A -->|asks for a tool| T[tools node<br/>calls MCP server]
+    T -->|result| A
+    A -->|final answer| E([END])
+```
+
+- **Tools are discovered, not hard-coded.** The agent asks the MCP server what it offers at start-up.
+  Add a tool to the server and the agent can use it with no change to `agent.py`.
+- **Model is configuration.** `init_chat_model` reads `provider:model` from `.env`, so the same
+  agent runs on Gemini, Claude or GPT. That avoids lock-in and lets you compare cost and quality.
+- **A checkpointer saves state after every step.** That gives the chat its memory now, and in Stage
+  3 it is what lets a run pause for a human and resume where it stopped.
 - **Tool descriptions are part of the design.** The docstrings are what the model reads to choose
   a tool, so they are written for the model as carefully as an API spec is written for developers.
