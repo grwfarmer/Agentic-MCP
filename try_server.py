@@ -10,11 +10,17 @@ Run the server in one terminal (python mcp_server.py), then this in another:
 
 import asyncio
 import json
+import os
+
+from dotenv import load_dotenv
 
 from mcp import ClientSession
 from mcp.client.streamable_http import streamablehttp_client
 
-SERVER_URL = "http://127.0.0.1:8000/mcp"
+load_dotenv()
+SERVER_URL = os.getenv("MCP_SERVER_URL", "http://127.0.0.1:8000/mcp")
+# Since Stage 3 the server needs an API key. Remove this header to see a 401.
+HEADERS = {"X-API-Key": os.getenv("MCP_API_KEY", "")}
 
 
 async def call(session: ClientSession, tool: str, **args):
@@ -35,7 +41,7 @@ async def call(session: ClientSession, tool: str, **args):
 
 
 async def main():
-    async with streamablehttp_client(SERVER_URL) as (read, write, _):
+    async with streamablehttp_client(SERVER_URL, headers=HEADERS) as (read, write, _):
         async with ClientSession(read, write) as session:
             await session.initialize()
 
