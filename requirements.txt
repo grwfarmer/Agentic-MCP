@@ -1,2 +1,9 @@
 # Stage 1: the MCP server
 mcp==1.30.0
+
+# Stage 2: the LangGraph agent
+langgraph==1.2.25
+langchain==1.5.2
+langchain-mcp-adapters==0.3.2   # turns MCP tools into LangChain tools
+langchain-google-genai==4.5.4   # Gemini. Swap for langchain-anthropic to use Claude.
+python-dotenv==1.2.4            # reads settings from the .env file
