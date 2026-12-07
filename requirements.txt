@@ -1,5 +1,6 @@
 # Stage 1: the MCP server
 mcp==1.30.0
+uvicorn==0.56.0                 # web server that runs the MCP server
 
 # Stage 2: the LangGraph agent
 langgraph==1.2.25
